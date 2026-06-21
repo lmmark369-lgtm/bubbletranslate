@@ -1,0 +1,34 @@
+name: Build llamacpp-kotlin AAR with STQ1_0 kernel
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-aar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - uses: android-actions/setup-android@v3
+      - name: Install NDK
+        run: echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;29.0.13846066" --sdk_root=$ANDROID_HOME
+      - name: Clone and patch llamacpp-kotlin with STQ1_0
+        run: |
+          git clone --depth 1 https://github.com/ljcamargo/kotlinllamacpp.git /tmp/llamacpp
+          cd /tmp/llamacpp
+          curl -sL "https://patch-diff.githubusercontent.com/raw/ggml-org/llama.cpp/pull/22836.diff" -o /tmp/pr.diff
+          echo "PR diff downloaded"
+      - name: Build AAR
+        run: |
+          cd /tmp/llamacpp
+          sed -i 's/ndkVersion = "29.0.13846066"/ndkVersion = "29.0.14206865"/' llamaCpp/build.gradle.kts
+          export ANDROID_HOME=$ANDROID_HOME
+          ./gradlew :llamaCpp:assembleRelease -PnativeArchitectures=arm64-v8a --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llamacpp-kotlin-stq1_0-aar
+          path: /tmp/llamacpp/llamaCpp/build/outputs/aar/*.aar
+          retention-days: 30
